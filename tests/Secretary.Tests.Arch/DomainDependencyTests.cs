@@ -35,7 +35,7 @@ public class DomainDependencyTests
             .GetResult();
 
         Assert.True(
-            result.IsPassed,
+            (result.FailingTypes?.Count ?? 0) == 0,
             "Secretary.Domain нарушает правило зависимостей. Проблемные типы: " +
             string.Join(", ", result.FailingTypes?.Select(t => t.FullName) ?? []));
     }
