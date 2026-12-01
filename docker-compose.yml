@@ -1,0 +1,138 @@
+# =============================================================================
+# Secretary — локальный/стендовый стек.
+# ПРИНЦИП: внутренние системы (postgres, ollama, otel-collector, prometheus,
+# grafana) НЕ публикуются наружу: либо без ports вообще, либо только 127.0.0.1.
+# Секреты берутся из .env (файл gitignored); шаблон — .env.example.
+# =============================================================================
+
+name: secretary-local
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: secretary-host:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-secretary};Username=${POSTGRES_USER:-secretary};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      AgentRuntime__OllamaBaseUrl: http://ollama:11434
+      AgentRuntime__Model: ${OLLAMA_MODEL:-qwen2.5:7b-instruct-q4_K_M}
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      Otel__ServiceName: secretary-host
+    ports:
+      # Единственный публикуемый порт приложения. По умолчанию — только loopback.
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/live"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    networks: [internal]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-secretary}
+      POSTGRES_USER: ${POSTGRES_USER:-secretary}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Наружу не публикуется. Для отладки с хоста раскомментируйте (только loopback):
+    # ports:
+    #   - "127.0.0.1:${POSTGRES_DEBUG_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks: [internal]
+
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"
+    volumes:
+      - ollama-data:/root/.ollama
+    # Внутренний сервис: 11434 наружу НЕ публикуется.
+    # Отладка с хоста: docker compose exec ollama ollama list
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    networks: [internal]
+    # Раскомментируйте при наличии NVIDIA GPU:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./config/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    # OTLP принимается только внутри сети compose (app -> otel-collector:4317/4318).
+    restart: unless-stopped
+    networks: [internal]
+
+  prometheus:
+    image: prom/prometheus:latest
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    volumes:
+      - ./config/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      # Только loopback: дашборд доступен с машины разработчика, не извне.
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      - otel-collector
+    restart: unless-stopped
+    networks: [internal]
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    ports:
+      # Только loopback — Grafana не публикуется наружу.
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks: [internal]
+
+volumes:
+  postgres-data:
+  ollama-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  internal:
+    driver: bridge

@@ -1,0 +1,26 @@
+{
+  "//": "Шаблон боевой конфигурации. Скопировать в appsettings.Production.json (gitignored) и заполнить значениями из секрет-хранилища. НЕ коммитить реальные токены/пароли.",
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "REPLACE_WITH_EXPLICIT_HOSTS",
+  "ConnectionStrings": {
+    "Postgres": "Host=REPLACE_ME;Port=5432;Database=secretary;Username=secretary;Password=REPLACE_ME;SSL Mode=Require"
+  },
+  "AgentRuntime": {
+    "OllamaBaseUrl": "http://ollama:11434",
+    "Model": "qwen2.5:7b-instruct-q4_K_M"
+  },
+  "Speech": {
+    "WhisperModelPath": "/var/lib/secretary/models/whisper/ggml-small-q5_2.bin"
+  },
+  "Telegram": {
+    "BotToken": "REPLACE_ME"
+  },
+  "Otel": {
+    "ServiceName": "secretary-host"
+  }
+}
