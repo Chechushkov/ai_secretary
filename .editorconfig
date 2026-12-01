@@ -1,0 +1,37 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{csproj,props,targets,slnx,json,yml,yaml,xml,config}]
+indent_size = 2
+
+[*.{md,markdown}]
+trim_trailing_whitespace = false
+
+[*.cs]
+# Namespaces & files
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:error
+csharp_style_namespace_declarations = file_scoped:suggestion
+file_encoding = utf-8
+
+# Immutability / nullability helpers (align with fail-closed domain rules)
+dotnet_style_readonly_field = suggestion
+csharp_prefer_braces = true:error
+dotnet_diagnostic.CA1062.severity = warning   # validate external arguments
+dotnet_diagnostic.CA2007.severity = none      # ConfigureAwait: decided per layer later
+dotnet_diagnostic.CA1848.severity = none      # source-generated logs: not used yet
+
+# Naming
+dotnet_naming_rule.private_fields_should_be_camel_case.symbols = private_fields
+dotnet_naming_rule.private_fields_should_be_camel_case.style = camel_case_underscore
+dotnet_naming_rule.private_fields_should_be_camel_case.severity = suggestion
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.camel_case_underscore.required_prefix = _
+dotnet_naming_style.camel_case_underscore.capitalization = camel_case
